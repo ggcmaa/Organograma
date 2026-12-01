@@ -228,15 +228,15 @@
                 <button onclick="closeModal()" class="text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-4 h-4"></i></button>
             </div>
             <form id="nodeForm" onsubmit="handleFormSubmit(event)" class="space-y-3 text-left">
-                <input type="hidden" id="formOriginalCodhie">
+                <input type="hidden" id="formOriginalUid">
                 <div class="grid grid-cols-3 gap-2.5">
                     <div>
                         <label class="block text-xs font-semibold text-slate-700 mb-1">Cód. Hierarquia (CODHIE)</label>
-                        <input type="text" id="formCodhie" required class="w-full bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:border-emerald-500">
+                        <input type="text" id="formCodhie" placeholder="Ex: DIR01 ou vazio" class="w-full bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:border-emerald-500">
                     </div>
                     <div>
                         <label class="block text-xs font-semibold text-slate-700 mb-1">Cód. Posto (POSTRA)</label>
-                        <input type="text" id="formPostra" placeholder="Ex: 1045" class="w-full bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:border-emerald-500">
+                        <input type="text" id="formPostra" placeholder="Ex: UVT0000895" class="w-full bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 focus:outline-none focus:border-emerald-500">
                     </div>
                     <div>
                         <label class="block text-xs font-semibold text-slate-700 mb-1">Matrícula (NUMCAD)</label>
@@ -250,12 +250,12 @@
                     </div>
                     <div>
                         <label class="block text-xs font-semibold text-slate-700 mb-1">Nível (NIVEL)</label>
-                        <input type="text" id="formNivel" placeholder="Ex: LIDERANÇA, OPERACIONAL" class="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-1.5 text-xs text-slate-800 focus:outline-none focus:border-emerald-500">
+                        <input type="text" id="formNivel" placeholder="Ex: ANALISTA, OPERACIONAL" class="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-1.5 text-xs text-slate-800 focus:outline-none focus:border-emerald-500">
                     </div>
                 </div>
                 <div>
                     <label class="block text-xs font-semibold text-slate-700 mb-1">Cargo</label>
-                    <input type="text" id="formCargo" required class="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-1.5 text-xs text-slate-800 focus:outline-none focus:border-emerald-500">
+                    <input type="text" id="formCargo" placeholder="Opcional (vazio = Cargo não informado)" class="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-1.5 text-xs text-slate-800 focus:outline-none focus:border-emerald-500">
                 </div>
                 <div>
                     <label class="block text-xs font-semibold text-slate-700 mb-1">Posição de Liderança (CODLID)</label>
@@ -266,7 +266,7 @@
                 <div class="grid grid-cols-2 gap-3">
                     <div>
                         <label class="block text-xs font-semibold text-slate-700 mb-1">Subprocesso</label>
-                        <input type="text" id="formSubprocesso" class="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-1.5 text-xs text-slate-800 focus:outline-none focus:border-emerald-500">
+                        <input type="text" id="formSubprocesso" placeholder="Vazio = Não informado" class="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-1.5 text-xs text-slate-800 focus:outline-none focus:border-emerald-500">
                     </div>
                     <div>
                         <label class="block text-xs font-semibold text-slate-700 mb-1">Unidade</label>
@@ -465,17 +465,30 @@
         const panContainer = document.getElementById('pan-container');
         const panContainerEditor = document.getElementById('pan-container-editor');
 
-        // Helpers para extrair chaves da hierarquia (CODHIE, CODLID, POSTRA) e tratar POSIÇÃO VAZIA
-        function getNodeKey(row) {
-            return String(row.CODHIE ?? row.NUMCAD ?? '').trim();
+        // Normalizador estritamente alfanumérico/texto (nunca converte para Number nem remove zeros de códigos alfa/texto)
+        function cleanAlpha(val) {
+            return String(val ?? '').replace(/^﻿/, '').trim();
         }
 
-        function getParentKey(row) {
-            return String(row.CODLID ?? row.NUMLID ?? '').trim();
+        function getUid(row) {
+            if (row && row._uid) return String(row._uid);
+            return '';
+        }
+
+        function getCodhie(row) {
+            return cleanAlpha(row.CODHIE ?? row.COD_HIE ?? '');
+        }
+
+        function getParentRef(row) {
+            return cleanAlpha(row.CODLID ?? row.COD_LID ?? row.NUMLID ?? '');
         }
 
         function getPostra(row) {
-            return String(row.POSTRA ?? '').trim();
+            return cleanAlpha(row.POSTRA ?? row.COD_POSTO ?? '');
+        }
+
+        function getNumcad(row) {
+            return cleanAlpha(row.NUMCAD ?? row.MATRICULA ?? '');
         }
 
         function getDisplayName(row) {
@@ -488,12 +501,11 @@
             return !name || name.toUpperCase() === 'POSIÇÃO VAZIA';
         }
 
-        // Helper para normalizar o texto da coluna NIVEL (remove acentos e deixa maiúsculo)
         function normalizeNivel(val) {
             return String(val || '')
                 .trim()
                 .normalize('NFD')
-                .replace(/[\u0300-\u036f]/g, '')
+                .replace(/[̀-ͯ]/g, '')
                 .toUpperCase();
         }
 
@@ -501,7 +513,6 @@
             return normalizeNivel(node.nivel) === 'OPERACIONAL';
         }
 
-        // Helper para extrair apenas o primeiro e último nome (preservando POSIÇÃO VAZIA)
         function getFirstAndLastName(fullName) {
             const clean = String(fullName || '').trim();
             if (!clean || clean.toUpperCase() === 'POSIÇÃO VAZIA') return 'POSIÇÃO VAZIA';
@@ -510,55 +521,53 @@
             return `${parts[0]} ${parts[parts.length - 1]}`;
         }
 
-        // Helper para abreviar posições/cargos de forma sintética
         function abbreviatePosition(roleText) {
-            const raw = String(roleText || 'Cargo').trim();
-            if (!raw) return 'Cargo';
+            const raw = String(roleText || 'Cargo não informado').trim();
+            if (!raw) return 'Cargo não informado';
 
             const replacements = [
-                [/\bVICE[-\s]?PRESIDENTE\b/gi, 'VP'],
-                [/\bPRESIDENTE\b/gi, 'Pres.'],
-                [/\bSUPERINTENDENTE\b/gi, 'Sup.'],
-                [/\bDIRETOR(?:A)?\s+EXECUTIV[OA]\b/gi, 'Dir. Exec.'],
-                [/\bDIRETOR(?:A)?\b/gi, 'Dir.'],
-                [/\bGERENTE\s+GERAL\b/gi, 'Ger. Geral'],
-                [/\bGERENTE\b/gi, 'Ger.'],
-                [/\bCOORDENADOR(?:A)?\b/gi, 'Coord.'],
-                [/\bSUPERVISOR(?:A)?\b/gi, 'Supv.'],
-                [/\bESPECIALISTA\b/gi, 'Espec.'],
-                [/\bANALISTA\b/gi, 'Anal.'],
-                [/\bASSISTENTE\b/gi, 'Assist.'],
-                [/\bAUXILIAR\b/gi, 'Aux.'],
-                [/\bTECNIC[OA]\b/gi, 'Téc.'],
-                [/\bESTAGIARI[OA]\b/gi, 'Estag.'],
-                [/\bAPRENDIZ\b/gi, 'Aprend.'],
-                [/\bADMINISTRATIV[OA]\b/gi, 'Adm.'],
-                [/\bOPERACIONAL\b/gi, 'Oper.'],
-                [/\bFINANCEIR[OA]\b/gi, 'Fin.'],
-                [/\bCOMERCIAL\b/gi, 'Comerc.'],
-                [/\bINDUSTRIAL\b/gi, 'Ind.'],
-                [/\bAGRICOLA\b/gi, 'Agríc.'],
-                [/\bLOGISTIC[OA]\b/gi, 'Log.'],
-                [/\bMANUTENCAO\b/gi, 'Manut.'],
-                [/\bPLANEJAMENTO\b/gi, 'Plan.'],
-                [/\bDESENVOLVIMENTO\b/gi, 'Desenv.'],
-                [/\bRELACIONAMENTO\b/gi, 'Relac.'],
-                [/\bCORPORATIV[OA]\b/gi, 'Corp.'],
-                [/\bDEPARTAMENTO\b/gi, 'Depto.'],
-                [/\bCONSELHO\b/gi, 'Cons.'],
-                [/\bSENIOR\b/gi, 'Sr.'],
-                [/\bPLENO\b/gi, 'Pl.'],
-                [/\bJUNIOR\b/gi, 'Jr.']
+                [/ VICE[-\s]?PRESIDENTE /gi, 'VP'],
+                [/ PRESIDENTE /gi, 'Pres.'],
+                [/ SUPERINTENDENTE /gi, 'Sup.'],
+                [/ DIRETOR(?:A)?\s+EXECUTIV[OA] /gi, 'Dir. Exec.'],
+                [/ DIRETOR(?:A)? /gi, 'Dir.'],
+                [/ GERENTE\s+GERAL /gi, 'Ger. Geral'],
+                [/ GERENTE /gi, 'Ger.'],
+                [/ COORDENADOR(?:A)? /gi, 'Coord.'],
+                [/ SUPERVISOR(?:A)? /gi, 'Supv.'],
+                [/ ESPECIALISTA /gi, 'Espec.'],
+                [/ ANALISTA /gi, 'Anal.'],
+                [/ ASSISTENTE /gi, 'Assist.'],
+                [/ AUXILIAR /gi, 'Aux.'],
+                [/ TECNIC[OA] /gi, 'Téc.'],
+                [/ ESTAGIARI[OA] /gi, 'Estag.'],
+                [/ APRENDIZ /gi, 'Aprend.'],
+                [/ ADMINISTRATIV[OA] /gi, 'Adm.'],
+                [/ OPERACIONAL /gi, 'Oper.'],
+                [/ FINANCEIR[OA] /gi, 'Fin.'],
+                [/ COMERCIAL /gi, 'Comerc.'],
+                [/ INDUSTRIAL /gi, 'Ind.'],
+                [/ AGRICOLA /gi, 'Agríc.'],
+                [/ LOGISTIC[OA] /gi, 'Log.'],
+                [/ MANUTENCAO /gi, 'Manut.'],
+                [/ PLANEJAMENTO /gi, 'Plan.'],
+                [/ DESENVOLVIMENTO /gi, 'Desenv.'],
+                [/ RELACIONAMENTO /gi, 'Relac.'],
+                [/ CORPORATIV[OA] /gi, 'Corp.'],
+                [/ DEPARTAMENTO /gi, 'Depto.'],
+                [/ CONSELHO /gi, 'Cons.'],
+                [/ SENIOR /gi, 'Sr.'],
+                [/ PLENO /gi, 'Pl.'],
+                [/ JUNIOR /gi, 'Jr.']
             ];
 
-            let abbr = raw.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+            let abbr = raw.normalize('NFD').replace(/[̀-ͯ]/g, '');
             for (const [pattern, shortForm] of replacements) {
                 abbr = abbr.replace(pattern, shortForm);
             }
             return abbr.replace(/\s+/g, ' ').trim();
         }
 
-        // TROCA DE ABAS
         function switchTab(tab) {
             activeTab = tab;
             const treeContainer = document.getElementById('tabTreeContainer');
@@ -608,16 +617,16 @@
             if (selectedPeople.size === 0) {
                 btnText.innerText = 'Pessoas / Dir. (Todos)';
             } else if (selectedPeople.size === 1) {
-                const onlyId = Array.from(selectedPeople)[0];
-                const person = globalData.find(r => getNodeKey(r) === onlyId);
+                const onlyUid = Array.from(selectedPeople)[0];
+                const person = globalData.find(r => getUid(r) === onlyUid);
                 btnText.innerText = person ? getFirstAndLastName(getDisplayName(person)) : '1 selecionado';
             } else {
                 btnText.innerText = `${selectedPeople.size} selecionados`;
             }
         }
 
-        function togglePersonSelection(nodeId) {
-            const id = String(nodeId).trim();
+        function togglePersonSelection(uid) {
+            const id = String(uid);
             if (selectedPeople.has(id)) {
                 selectedPeople.delete(id);
             } else {
@@ -640,33 +649,31 @@
             if (!listContainer) return;
 
             const query = (filterInput ? filterInput.value : '').toLowerCase().trim();
-            const uniquePositions = [];
-            const seen = new Set();
-
-            globalData.forEach(row => {
-                const id = getNodeKey(row);
-                if (!id || seen.has(id)) return;
-                seen.add(id);
-                const name = getDisplayName(row);
+            const entries = globalData.map(row => {
+                const uid = getUid(row);
+                const codhie = getCodhie(row);
                 const postra = getPostra(row);
-                const numcad = String(row.NUMCAD || '').trim();
-                uniquePositions.push({
-                    id: id,
-                    postra: postra,
-                    numcad: numcad,
-                    nome: name,
+                const numcad = getNumcad(row);
+                const nome = getDisplayName(row);
+                const cargo = String(row.CARGO || 'Cargo não informado').trim() || 'Cargo não informado';
+                return {
+                    uid,
+                    codhie,
+                    postra,
+                    numcad,
+                    nome,
                     vacant: isVacantPosition(row),
-                    cargo: String(row.CARGO || '').trim()
-                });
+                    cargo
+                };
             });
 
-            uniquePositions.sort((a, b) => a.nome.localeCompare(b.nome));
+            entries.sort((a, b) => a.nome.localeCompare(b.nome));
 
-            const filtered = uniquePositions.filter(p =>
+            const filtered = entries.filter(p =>
                 !query ||
                 p.nome.toLowerCase().includes(query) ||
                 p.cargo.toLowerCase().includes(query) ||
-                p.id.toLowerCase().includes(query) ||
+                p.codhie.toLowerCase().includes(query) ||
                 p.postra.toLowerCase().includes(query) ||
                 p.numcad.toLowerCase().includes(query)
             );
@@ -677,12 +684,16 @@
             }
 
             listContainer.innerHTML = filtered.map(p => {
-                const checked = selectedPeople.has(p.id) ? 'checked' : '';
+                const checked = selectedPeople.has(p.uid) ? 'checked' : '';
                 const nameClass = p.vacant ? 'text-amber-600 italic' : 'text-slate-800';
-                const metaCode = p.postra ? `Posto ${p.postra} • HIE #${p.id}` : `HIE #${p.id}`;
+                const parts = [];
+                if (p.codhie) parts.push(`HIE: ${p.codhie}`);
+                if (p.postra) parts.push(`Posto: ${p.postra}`);
+                if (p.numcad) parts.push(`Mat: ${p.numcad}`);
+                const metaCode = parts.length ? parts.join(' • ') : 'Sem código';
                 return `
                     <label class="flex items-start gap-2 p-1.5 rounded-lg hover:bg-slate-50 cursor-pointer text-left">
-                        <input type="checkbox" ${checked} onchange="togglePersonSelection('${p.id}')" class="mt-0.5 rounded text-emerald-600 focus:ring-emerald-500">
+                        <input type="checkbox" ${checked} onchange="togglePersonSelection('${p.uid}')" class="mt-0.5 rounded text-emerald-600 focus:ring-emerald-500">
                         <div class="min-w-0 flex-1 leading-tight">
                             <div class="text-[11px] font-semibold ${nameClass} truncate" title="${p.nome}">${p.nome}</div>
                             <div class="text-[9.5px] text-slate-500 truncate" title="${p.cargo}">${abbreviatePosition(p.cargo)} • ${metaCode}</div>
@@ -758,10 +769,19 @@
             if (!file) return;
             Papa.parse(file, {
                 header: true,
-                skipEmptyLines: true,
+                skipEmptyLines: false, // Não descarta linhas vazias automaticamente no parser
+                transformHeader: function(header) {
+                    return String(header || '').replace(/^﻿/, '').trim().toUpperCase();
+                },
                 complete: function(results) {
-                    globalData = results.data.map((row, idx) => ({
+                    const rows = (results.data || []).filter(row => {
+                        if (!row || typeof row !== 'object') return false;
+                        // Mantém qualquer linha que tenha algum conteúdo em qualquer coluna
+                        return Object.values(row).some(v => String(v ?? '').trim() !== '');
+                    });
+                    globalData = rows.map((row, idx) => ({
                         ...row,
+                        _uid: `ROW_${idx + 1}`,
                         _sortOrder: idx
                     }));
                     collapsedNodes.clear();
@@ -774,29 +794,29 @@
             });
         });
 
-        // GARANTE ORDEM NUMÉRICA CONSISTENTE EM TODO O DATASET
         function ensureSortOrders() {
             globalData.forEach((item, idx) => {
+                if (!item._uid) item._uid = `ROW_${idx + 1}`;
                 if (typeof item._sortOrder !== 'number') {
                     item._sortOrder = idx;
                 }
             });
         }
 
-        // MOVIMENTAÇÃO ENTRE IRMÃOS (ESQUERDA/CIMA OU DIREITA/BAIXO) USANDO CODHIE / CODLID
-        function moveNodeOrder(nodeId, direction) {
+        function moveNodeOrder(nodeUid, direction) {
             ensureSortOrders();
-            const targetId = String(nodeId).trim();
-            const targetItem = globalData.find(i => getNodeKey(i) === targetId);
+            const targetId = String(nodeUid);
+            const targetItem = globalData.find(i => getUid(i) === targetId);
             if (!targetItem) return;
 
-            const parentId = getParentKey(targetItem);
+            const { parentByUid } = buildHierarchyGraph();
+            const myParentUid = parentByUid[targetId] || '';
 
             const siblings = globalData
-                .filter(i => getNodeKey(i) && getParentKey(i) === parentId)
+                .filter(i => (parentByUid[getUid(i)] || '') === myParentUid)
                 .sort((a, b) => a._sortOrder - b._sortOrder);
 
-            const currentIndex = siblings.findIndex(i => getNodeKey(i) === targetId);
+            const currentIndex = siblings.findIndex(i => getUid(i) === targetId);
             const swapIndex = currentIndex + direction;
 
             if (currentIndex === -1 || swapIndex < 0 || swapIndex >= siblings.length) return;
@@ -814,24 +834,22 @@
             applyAllFilters();
         }
 
-        // VERIFICA SE UM NÓ É DESCENDENTE DE OUTRO (EVITA CICLOS NO DRAG & DROP)
-        function isDescendant(potentialDescendantId, ancestorId) {
-            let currentId = String(potentialDescendantId).trim();
-            const targetAncestor = String(ancestorId).trim();
+        function isDescendant(potentialDescendantUid, ancestorUid) {
+            const { parentByUid } = buildHierarchyGraph();
+            let currentId = String(potentialDescendantUid);
+            const targetAncestor = String(ancestorUid);
             const visited = new Set();
 
             while (currentId && !visited.has(currentId)) {
                 if (currentId === targetAncestor) return true;
                 visited.add(currentId);
-                const node = globalData.find(i => getNodeKey(i) === currentId);
-                currentId = node ? getParentKey(node) : '';
+                currentId = parentByUid[currentId] || '';
             }
             return false;
         }
 
-        // EVENTOS DE DRAG & DROP DAS CAIXAS NO EDITOR
-        function handleCardDragStart(event, nodeId) {
-            draggedNodeId = String(nodeId).trim();
+        function handleCardDragStart(event, nodeUid) {
+            draggedNodeId = String(nodeUid);
             event.dataTransfer.effectAllowed = 'move';
             event.dataTransfer.setData('text/plain', draggedNodeId);
             event.currentTarget.classList.add('editor-card-dragging');
@@ -843,9 +861,9 @@
             draggedNodeId = null;
         }
 
-        function handleCardDragOver(event, targetNodeId) {
+        function handleCardDragOver(event, targetNodeUid) {
             event.preventDefault();
-            const targetId = String(targetNodeId).trim();
+            const targetId = String(targetNodeUid);
             if (!draggedNodeId || draggedNodeId === targetId) return;
             if (isDescendant(targetId, draggedNodeId)) {
                 event.dataTransfer.dropEffect = 'none';
@@ -859,13 +877,13 @@
             event.currentTarget.classList.remove('drop-target-hover');
         }
 
-        function handleCardDrop(event, targetNodeId) {
+        function handleCardDrop(event, targetNodeUid) {
             event.preventDefault();
             event.stopPropagation();
             event.currentTarget.classList.remove('drop-target-hover');
 
             const sourceId = draggedNodeId || event.dataTransfer.getData('text/plain');
-            const targetId = String(targetNodeId).trim();
+            const targetId = String(targetNodeUid);
 
             if (!sourceId || !targetId || sourceId === targetId) return;
             if (isDescendant(targetId, sourceId)) {
@@ -873,21 +891,22 @@
                 return;
             }
 
-            const sourceItem = globalData.find(i => getNodeKey(i) === sourceId);
-            const targetItem = globalData.find(i => getNodeKey(i) === targetId);
+            const sourceItem = globalData.find(i => getUid(i) === sourceId);
+            const targetItem = globalData.find(i => getUid(i) === targetId);
             if (!sourceItem || !targetItem) return;
 
             ensureSortOrders();
-            const sourceParent = getParentKey(sourceItem);
-            const targetParent = getParentKey(targetItem);
+            const { parentByUid } = buildHierarchyGraph();
+            const sourceParentUid = parentByUid[sourceId] || '';
+            const targetParentUid = parentByUid[targetId] || '';
 
-            if (sourceParent === targetParent) {
+            if (sourceParentUid === targetParentUid) {
                 const siblings = globalData
-                    .filter(i => getNodeKey(i) && getParentKey(i) === targetParent)
+                    .filter(i => (parentByUid[getUid(i)] || '') === targetParentUid)
                     .sort((a, b) => a._sortOrder - b._sortOrder);
 
-                const oldIdx = siblings.findIndex(i => getNodeKey(i) === sourceId);
-                const newIdx = siblings.findIndex(i => getNodeKey(i) === targetId);
+                const oldIdx = siblings.findIndex(i => getUid(i) === sourceId);
+                const newIdx = siblings.findIndex(i => getUid(i) === targetId);
 
                 if (oldIdx !== -1 && newIdx !== -1) {
                     const [moved] = siblings.splice(oldIdx, 1);
@@ -899,8 +918,10 @@
                     });
                 }
             } else {
-                sourceItem.CODLID = targetId;
-                if ('NUMLID' in sourceItem) sourceItem.NUMLID = targetId;
+                // Prioriza CODHIE alfa do alvo; se vazio, usa POSTRA; se ambos vazios, usa _uid
+                const targetRef = getCodhie(targetItem) || getPostra(targetItem) || getUid(targetItem);
+                sourceItem.CODLID = targetRef;
+                if ('NUMLID' in sourceItem) sourceItem.NUMLID = targetRef;
                 const maxOrder = globalData.reduce((max, item) => Math.max(max, item._sortOrder || 0), 0);
                 sourceItem._sortOrder = maxOrder + 1;
             }
@@ -910,54 +931,58 @@
             applyAllFilters();
         }
 
-        // POPULAR SELETORES DO FORMULÁRIO DE EDIÇÃO (USANDO CODHIE)
         function populateLideresSelect(selectedCodlid = "") {
             const select = document.getElementById('formCodlid');
             if (!select) return;
             select.innerHTML = '<option value="">Sem Liderança Superior (Topo da Árvore)</option>';
             globalData.forEach(item => {
-                const key = getNodeKey(item);
-                if (key) {
+                const codhie = getCodhie(item);
+                const postra = getPostra(item);
+                const uid = getUid(item);
+                const refValue = codhie || postra || uid;
+                if (refValue) {
                     const opt = document.createElement('option');
-                    opt.value = key;
+                    opt.value = refValue;
                     const nameLabel = getDisplayName(item);
-                    const postraLabel = getPostra(item) ? ` [Posto: ${getPostra(item)}]` : '';
-                    opt.textContent = `${nameLabel} — ${item.CARGO || 'Sem Cargo'}${postraLabel} (${key})`;
-                    if (key === String(selectedCodlid).trim()) opt.selected = true;
+                    const tags = [];
+                    if (codhie) tags.push(`HIE: ${codhie}`);
+                    if (postra) tags.push(`Posto: ${postra}`);
+                    opt.textContent = `${nameLabel} — ${String(item.CARGO || 'Cargo não informado').trim() || 'Cargo não informado'} (${tags.join(' | ')})`;
+                    if (refValue === String(selectedCodlid).trim()) opt.selected = true;
                     select.appendChild(opt);
                 }
             });
         }
 
-        function openCreateModal(parentCodhie = "") {
-            document.getElementById('modalTitle').innerText = parentCodhie ? "Inserir Posição Subordinada" : "Inserir Nova Posição / Colaborador";
-            document.getElementById('formOriginalCodhie').value = "";
-            document.getElementById('formCodhie').value = Math.floor(100000 + Math.random() * 900000);
+        function openCreateModal(parentCodlid = "") {
+            document.getElementById('modalTitle').innerText = parentCodlid ? "Inserir Posição Subordinada" : "Inserir Nova Posição / Colaborador";
+            document.getElementById('formOriginalUid').value = "";
+            document.getElementById('formCodhie').value = "";
             document.getElementById('formPostra').value = "";
             document.getElementById('formNumcad').value = "";
             document.getElementById('formNivel').value = "";
             document.getElementById('formNome').value = "";
             document.getElementById('formCargo').value = "";
-            document.getElementById('formSubprocesso').value = "Geral";
+            document.getElementById('formSubprocesso').value = "";
             document.getElementById('formUnidade').value = "";
-            populateLideresSelect(parentCodhie);
+            populateLideresSelect(parentCodlid);
             document.getElementById('nodeModal').classList.remove('hidden');
         }
 
-        function openEditModal(codhie) {
-            const item = globalData.find(i => getNodeKey(i) === String(codhie).trim());
+        function openEditModal(nodeUid) {
+            const item = globalData.find(i => getUid(i) === String(nodeUid));
             if (!item) return;
             document.getElementById('modalTitle').innerText = "Editar Posição da Hierarquia";
-            document.getElementById('formOriginalCodhie').value = getNodeKey(item);
-            document.getElementById('formCodhie').value = getNodeKey(item);
+            document.getElementById('formOriginalUid').value = getUid(item);
+            document.getElementById('formCodhie').value = getCodhie(item);
             document.getElementById('formPostra').value = getPostra(item);
-            document.getElementById('formNumcad').value = item.NUMCAD || "";
+            document.getElementById('formNumcad').value = getNumcad(item);
             document.getElementById('formNivel').value = item.NIVEL || "";
             document.getElementById('formNome').value = isVacantPosition(item) ? "" : (item.NOME || "");
             document.getElementById('formCargo').value = item.CARGO || "";
-            document.getElementById('formSubprocesso').value = item.SUBPROCESSO || item.SUBPROC || "Geral";
+            document.getElementById('formSubprocesso').value = item.SUBPROCESSO || item.SUBPROC || "";
             document.getElementById('formUnidade').value = item.UNIDADE || item.CC || "";
-            populateLideresSelect(getParentKey(item));
+            populateLideresSelect(getParentRef(item));
             document.getElementById('nodeModal').classList.remove('hidden');
         }
 
@@ -967,24 +992,24 @@
 
         function handleFormSubmit(e) {
             e.preventDefault();
-            const origCodhie = document.getElementById('formOriginalCodhie').value.trim();
-            const codhie = document.getElementById('formCodhie').value.trim();
-            const postra = document.getElementById('formPostra').value.trim();
-            const numcad = document.getElementById('formNumcad').value.trim();
-            const nivel = document.getElementById('formNivel').value.trim();
-            const nome = document.getElementById('formNome').value.trim();
-            const cargo = document.getElementById('formCargo').value.trim();
-            const codlid = document.getElementById('formCodlid').value.trim();
-            const subprocesso = document.getElementById('formSubprocesso').value.trim();
-            const unidade = document.getElementById('formUnidade').value.trim();
+            const origUid = document.getElementById('formOriginalUid').value.trim();
+            const codhie = cleanAlpha(document.getElementById('formCodhie').value);
+            const postra = cleanAlpha(document.getElementById('formPostra').value);
+            const numcad = cleanAlpha(document.getElementById('formNumcad').value);
+            const nivel = cleanAlpha(document.getElementById('formNivel').value);
+            const nome = String(document.getElementById('formNome').value || '').trim();
+            const cargo = String(document.getElementById('formCargo').value || '').trim();
+            const codlid = cleanAlpha(document.getElementById('formCodlid').value);
+            const subprocesso = cleanAlpha(document.getElementById('formSubprocesso').value);
+            const unidade = cleanAlpha(document.getElementById('formUnidade').value);
 
-            if (origCodhie) {
-                const item = globalData.find(i => getNodeKey(i) === origCodhie);
+            if (origUid) {
+                const item = globalData.find(i => getUid(i) === origUid);
                 if (item) {
-                    // Se o CODHIE foi alterado, atualiza os subordinados que apontavam para o código antigo
-                    if (origCodhie !== codhie) {
+                    const oldCodhie = getCodhie(item);
+                    if (oldCodhie && codhie && oldCodhie !== codhie) {
                         globalData.forEach(child => {
-                            if (getParentKey(child) === origCodhie) {
+                            if (getParentRef(child) === oldCodhie) {
                                 child.CODLID = codhie;
                                 if ('NUMLID' in child) child.NUMLID = codhie;
                             }
@@ -1003,7 +1028,9 @@
                 }
             } else {
                 const maxOrder = globalData.reduce((max, item) => Math.max(max, item._sortOrder || 0), 0);
+                const newIdx = globalData.length;
                 globalData.push({
+                    _uid: `ROW_${newIdx + 1}`,
                     CODHIE: codhie,
                     POSTRA: postra,
                     NUMCAD: numcad,
@@ -1024,10 +1051,10 @@
             initApp();
         }
 
-        function deleteNode(codhie) {
+        function deleteNode(nodeUid) {
             if (confirm("Deseja realmente remover esta posição da árvore hierárquica?")) {
-                const targetId = String(codhie).trim();
-                globalData = globalData.filter(i => getNodeKey(i) !== targetId);
+                const targetId = String(nodeUid);
+                globalData = globalData.filter(i => getUid(i) !== targetId);
                 selectedPeople.delete(targetId);
                 updatePeopleButtonText();
                 renderPeopleCheckboxList();
@@ -1038,12 +1065,16 @@
 
         function populateSubProcessFilter() {
             const subProcSelect = document.getElementById('subProcessFilter');
+            const prevValue = subProcSelect.value;
             subProcSelect.innerHTML = '<option value="all">Todos Subprocessos</option>';
             
             const subProcesses = new Set();
+            let hasEmptySubProcess = false;
+
             globalData.forEach(row => {
-                const sp = row.SUBPROCESSO || row.SUBPROC || '';
-                if (sp.trim()) subProcesses.add(sp.trim());
+                const sp = String(row.SUBPROCESSO || row.SUBPROC || '').trim();
+                if (sp) subProcesses.add(sp);
+                else hasEmptySubProcess = true;
             });
 
             Array.from(subProcesses).sort().forEach(sp => {
@@ -1052,6 +1083,17 @@
                 opt.textContent = sp;
                 subProcSelect.appendChild(opt);
             });
+
+            if (hasEmptySubProcess) {
+                const optEmpty = document.createElement('option');
+                optEmpty.value = '__EMPTY__';
+                optEmpty.textContent = 'Não informado (Vazio)';
+                subProcSelect.appendChild(optEmpty);
+            }
+
+            if (Array.from(subProcSelect.options).some(o => o.value === prevValue)) {
+                subProcSelect.value = prevValue;
+            }
         }
 
         function toggleTheme() {
@@ -1080,64 +1122,127 @@
             applyAllFilters();
         }
 
-        function toggleCollapse(nodeId) {
-            if (collapsedNodes.has(nodeId)) {
-                collapsedNodes.delete(nodeId);
+        function toggleCollapse(nodeUid) {
+            const key = String(nodeUid);
+            if (collapsedNodes.has(key)) {
+                collapsedNodes.delete(key);
             } else {
-                collapsedNodes.add(nodeId);
+                collapsedNodes.add(key);
             }
             applyAllFilters();
         }
 
-        // CONSTRUÇÃO DO GRAFO HIERÁRQUICO BASEADO EM CODHIE E CODLID
+        // CONSTRUÇÃO DO GRAFO HIERÁRQUICO:
+        // - CODHIE é alfanumérico/texto puro (sem conversão numérica)
+        // - Nenhuma linha é descartada por ter campos vazios (NOME, CODHIE, POSTRA, CARGO, NIVEL, SUBPROCESSO, UNIDADE etc.)
+        // - CODLID resolve contra CODHIE primeiro e, se não encontrar, contra POSTRA (e também _uid se aplicável)
         function buildHierarchyGraph() {
-            const map = {};
-            globalData.forEach(row => {
-                const nodeKey = getNodeKey(row);
-                if (!nodeKey) return;
-                const displayName = getDisplayName(row);
-                const vacant = isVacantPosition(row);
+            ensureSortOrders();
+            const byUid = {};
+            const byCodhie = {};
+            const byPostra = {};
+            const allNodes = [];
 
-                map[nodeKey] = {
-                    id: nodeKey,
-                    codhie: nodeKey,
-                    codlid: getParentKey(row),
-                    postra: getPostra(row),
-                    numcad: String(row.NUMCAD || '').trim(),
-                    nome: displayName,
-                    isVacant: vacant,
-                    cargo: String(row.CARGO || 'Cargo não informado').trim() || 'Cargo não informado',
-                    nivel: String(row.NIVEL || '').trim(),
-                    unidade: String(row.UNIDADE || row.CC || 'S/U').trim() || 'S/U',
-                    subprocesso: String(row.SUBPROCESSO || row.SUBPROC || 'Geral').trim() || 'Geral',
-                    foto: vacant ? '' : String(row.FOTO || '').trim(),
+            globalData.forEach(row => {
+                const uid = getUid(row);
+                const codhie = getCodhie(row);
+                const postra = getPostra(row);
+                const numcad = getNumcad(row);
+                const rawSubproc = String(row.SUBPROCESSO ?? row.SUBPROC ?? '').trim();
+                const rawUnidade = String(row.UNIDADE ?? row.CC ?? '').trim();
+                const rawCargo = String(row.CARGO ?? '').trim();
+                const rawNivel = String(row.NIVEL ?? '').trim();
+
+                const node = {
+                    id: uid,
+                    uid: uid,
+                    codhie: codhie,
+                    codlid: getParentRef(row),
+                    postra: postra,
+                    numcad: numcad,
+                    nome: getDisplayName(row),
+                    isVacant: isVacantPosition(row),
+                    cargo: rawCargo || 'Cargo não informado',
+                    rawCargo: rawCargo,
+                    nivel: rawNivel,
+                    unidade: rawUnidade || 'Não informada',
+                    rawUnidade: rawUnidade,
+                    subprocesso: rawSubproc || 'Não informado',
+                    rawSubprocesso: rawSubproc,
+                    foto: isVacantPosition(row) ? '' : String(row.FOTO ?? '').trim(),
                     _sortOrder: row._sortOrder,
                     children: [],
                     level: 1
                 };
+
+                byUid[uid] = node;
+                if (codhie) {
+                    if (!byCodhie[codhie]) byCodhie[codhie] = [];
+                    byCodhie[codhie].push(node);
+                }
+                if (postra) {
+                    if (!byPostra[postra]) byPostra[postra] = [];
+                    byPostra[postra].push(node);
+                }
+                allNodes.push(node);
             });
 
+            function pickBestLeader(candidates, excludeUid) {
+                if (!candidates || candidates.length === 0) return null;
+                const valid = candidates.filter(c => c.uid !== excludeUid);
+                if (valid.length === 0) return null;
+                // Prioriza líder com nome preenchido; se empatar, mantém o primeiro da ordem
+                const filled = valid.find(c => !c.isVacant);
+                return filled || valid[0];
+            }
+
             const roots = [];
-            Object.values(map).forEach(node => {
-                if (node.codlid && map[node.codlid] && node.codlid !== node.codhie) {
-                    map[node.codlid].children.push(node);
-                } else {
-                    roots.push(node);
+            const attachedUids = new Set();
+            const parentByUid = {};
+
+            allNodes.forEach(node => {
+                const ref = node.codlid;
+                let parentNode = null;
+
+                if (ref) {
+                    if (byCodhie[ref]) {
+                        parentNode = pickBestLeader(byCodhie[ref], node.uid);
+                    }
+                    if (!parentNode && byPostra[ref]) {
+                        parentNode = pickBestLeader(byPostra[ref], node.uid);
+                    }
+                    if (!parentNode && byUid[ref] && byUid[ref].uid !== node.uid) {
+                        parentNode = byUid[ref];
+                    }
+                }
+
+                if (parentNode && parentNode.uid !== node.uid) {
+                    parentNode.children.push(node);
+                    attachedUids.add(node.uid);
+                    parentByUid[node.uid] = parentNode.uid;
                 }
             });
 
-            // Calcula profundidade e headcount real (desconsiderando posições vazias na contagem de pessoas, mas mantendo a árvore)
-            function calculateMetrics(node, currentLevel = 1) {
+            allNodes.forEach(node => {
+                if (!attachedUids.has(node.uid)) {
+                    roots.push(node);
+                    parentByUid[node.uid] = '';
+                }
+            });
+
+            function calculateMetrics(node, currentLevel = 1, visited = new Set()) {
                 node.level = currentLevel;
+                visited.add(node.uid);
                 let direct = 0;
                 let indirect = 0;
 
                 node.children.forEach(child => {
+                    if (visited.has(child.uid)) return;
                     if (!child.isVacant) {
                         direct += 1;
                         indirect += 1;
                     }
-                    indirect += calculateMetrics(child, currentLevel + 1);
+                    indirect += calculateMetrics(child, currentLevel + 1, new Set(visited));
                 });
 
                 node.hcDirect = direct;
@@ -1145,8 +1250,8 @@
                 return indirect;
             }
 
-            roots.forEach(root => calculateMetrics(root, 1));
-            return { map, roots };
+            roots.forEach(root => calculateMetrics(root, 1, new Set()));
+            return { byUid, byCodhie, byPostra, parentByUid, roots };
         }
 
         function initApp() {
@@ -1154,11 +1259,14 @@
             const { roots } = buildHierarchyGraph();
             
             maxGlobalDepth = 0;
-            function findMaxDepth(node) {
+            function findMaxDepth(node, visited = new Set()) {
+                if (visited.has(node.uid)) return;
+                visited.add(node.uid);
                 if (node.level > maxGlobalDepth) maxGlobalDepth = node.level;
-                node.children.forEach(findMaxDepth);
+                node.children.forEach(c => findMaxDepth(c, visited));
             }
-            roots.forEach(findMaxDepth);
+            roots.forEach(r => findMaxDepth(r, new Set()));
+            if (maxGlobalDepth < 1) maxGlobalDepth = 1;
 
             const container = document.getElementById('levelCheckboxesContainer');
             container.innerHTML = '';
@@ -1183,7 +1291,6 @@
             applyAllFilters();
         }
 
-        // MOTOR DE FILTRAGEM UNIFICADO (FUNCIONAL NA ÁRVORE E NO EDITOR)
         function applyAllFilters() {
             if (globalData.length === 0) return;
             ensureSortOrders();
@@ -1191,13 +1298,17 @@
             const sortBy = document.getElementById('sortBy').value;
             const layoutFormat = document.getElementById('layoutFormat').value;
 
-            let { map, roots } = buildHierarchyGraph();
+            let { byUid, roots } = buildHierarchyGraph();
 
             function sortNodes(nodes) {
                 nodes.sort((a, b) => {
                     if (sortBy === 'name') return a.nome.localeCompare(b.nome);
                     if (sortBy === 'hc') return b.hcIndirect - a.hcIndirect;
-                    if (sortBy === 'id') return (a.postra || a.codhie).localeCompare(b.postra || b.codhie);
+                    if (sortBy === 'id') {
+                        const keyA = a.codhie || a.postra || a.uid;
+                        const keyB = b.codhie || b.postra || b.uid;
+                        return keyA.localeCompare(keyB);
+                    }
                     return (a._sortOrder || 0) - (b._sortOrder || 0);
                 });
                 nodes.forEach((n, idx) => {
@@ -1211,7 +1322,9 @@
             if (subProcessFilter !== 'all') {
                 function filterBySubProcess(nodes) {
                     return nodes.filter(node => {
-                        const match = node.subprocesso.toLowerCase() === subProcessFilter.toLowerCase();
+                        const match = subProcessFilter === '__EMPTY__'
+                            ? node.rawSubprocesso === ''
+                            : node.rawSubprocesso.toLowerCase() === subProcessFilter.toLowerCase();
                         node.children = filterBySubProcess(node.children);
                         return match || node.children.length > 0;
                     });
@@ -1230,10 +1343,9 @@
                 roots = applyMultipleLevelFilter(roots);
             }
 
-            // Seleção múltipla de posições / diretorias
             if (selectedPeople.size > 0) {
                 const pickedNodes = Array.from(selectedPeople)
-                    .map(id => map[id])
+                    .map(uid => byUid[uid])
                     .filter(Boolean);
                 roots = pickedNodes;
             }
@@ -1244,7 +1356,7 @@
                     copy.siblingIndex = idx;
                     copy.siblingTotal = nodes.length;
                     copy.hasOriginalChildren = node.children && node.children.length > 0;
-                    if (collapsedNodes.has(copy.codhie)) {
+                    if (collapsedNodes.has(copy.uid)) {
                         copy.children = [];
                     } else {
                         copy.children = pruneCollapsed(copy.children);
@@ -1272,12 +1384,11 @@
             };
         }
 
-        // CARD SINTÉTICO PRÓXIMO À GRADE COMPACTA PARA O MODO MULTI-DIRETORIAS
         function renderExecutiveBlockCard(node, isEditor = false, isVerticalCompact = false) {
             const styles = getLevelStyles(node.level);
             const showHC = document.getElementById('hcVisibilityFilter').value === 'show';
             const showPhotos = document.getElementById('photoVisibilityFilter').value === 'yes';
-            const isCollapsed = collapsedNodes.has(node.codhie);
+            const isCollapsed = collapsedNodes.has(node.uid);
             const hasTeam = node.hasOriginalChildren || node.hcIndirect > 0;
 
             const shortName = getFirstAndLastName(node.nome);
@@ -1295,20 +1406,20 @@
 
             const actionButtonsHTML = isEditor ? `
                 <div class="absolute -top-3.5 left-1/2 -translate-x-1/2 flex items-center gap-0.5 bg-slate-900/95 backdrop-blur text-white px-2 py-0.5 rounded-full shadow-lg z-30">
-                    <button onclick="event.stopPropagation(); moveNodeOrder('${node.codhie}', -1)" ${!canMovePrev ? 'disabled' : ''} class="p-0.5 ${canMovePrev ? 'hover:text-amber-400' : 'opacity-30 cursor-not-allowed'} transition" title="Mover para Esquerda"><i data-lucide="arrow-left" class="w-2.5 h-2.5"></i></button>
-                    <button onclick="event.stopPropagation(); moveNodeOrder('${node.codhie}', 1)" ${!canMoveNext ? 'disabled' : ''} class="p-0.5 ${canMoveNext ? 'hover:text-amber-400' : 'opacity-30 cursor-not-allowed'} transition" title="Mover para Direita"><i data-lucide="arrow-right" class="w-2.5 h-2.5"></i></button>
-                    <button onclick="event.stopPropagation(); openEditModal('${node.codhie}')" class="p-0.5 hover:text-blue-400 transition" title="Editar Posição"><i data-lucide="edit-2" class="w-2.5 h-2.5"></i></button>
-                    <button onclick="event.stopPropagation(); openCreateModal('${node.codhie}')" class="p-0.5 hover:text-emerald-400 transition" title="Incluir Subordinado"><i data-lucide="plus" class="w-2.5 h-2.5"></i></button>
-                    <button onclick="event.stopPropagation(); deleteNode('${node.codhie}')" class="p-0.5 hover:text-red-400 transition" title="Excluir Posição"><i data-lucide="trash-2" class="w-2.5 h-2.5"></i></button>
+                    <button onclick="event.stopPropagation(); moveNodeOrder('${node.uid}', -1)" ${!canMovePrev ? 'disabled' : ''} class="p-0.5 ${canMovePrev ? 'hover:text-amber-400' : 'opacity-30 cursor-not-allowed'} transition" title="Mover para Esquerda"><i data-lucide="arrow-left" class="w-2.5 h-2.5"></i></button>
+                    <button onclick="event.stopPropagation(); moveNodeOrder('${node.uid}', 1)" ${!canMoveNext ? 'disabled' : ''} class="p-0.5 ${canMoveNext ? 'hover:text-amber-400' : 'opacity-30 cursor-not-allowed'} transition" title="Mover para Direita"><i data-lucide="arrow-right" class="w-2.5 h-2.5"></i></button>
+                    <button onclick="event.stopPropagation(); openEditModal('${node.uid}')" class="p-0.5 hover:text-blue-400 transition" title="Editar Posição"><i data-lucide="edit-2" class="w-2.5 h-2.5"></i></button>
+                    <button onclick="event.stopPropagation(); openCreateModal('${node.codhie || node.postra || node.uid}')" class="p-0.5 hover:text-emerald-400 transition" title="Incluir Subordinado"><i data-lucide="plus" class="w-2.5 h-2.5"></i></button>
+                    <button onclick="event.stopPropagation(); deleteNode('${node.uid}')" class="p-0.5 hover:text-red-400 transition" title="Excluir Posição"><i data-lucide="trash-2" class="w-2.5 h-2.5"></i></button>
                 </div>` : '';
 
             const dragAttributes = isEditor ? `
                 draggable="true"
-                ondragstart="handleCardDragStart(event, '${node.codhie}')"
+                ondragstart="handleCardDragStart(event, '${node.uid}')"
                 ondragend="handleCardDragEnd(event)"
-                ondragover="handleCardDragOver(event, '${node.codhie}')"
+                ondragover="handleCardDragOver(event, '${node.uid}')"
                 ondragleave="handleCardDragLeave(event)"
-                ondrop="handleCardDrop(event, '${node.codhie}')"
+                ondrop="handleCardDrop(event, '${node.uid}')"
             ` : '';
 
             const editorCursorClass = isEditor ? 'editor-card-draggable' : 'cursor-pointer';
@@ -1325,10 +1436,14 @@
             const nameColorClass = node.isVacant
                 ? 'text-amber-600 dark:text-amber-400 italic font-bold'
                 : 'text-emerald-700 dark:text-emerald-400 font-semibold';
-            const postraTooltip = node.postra ? ` | Posto: ${node.postra}` : '';
+            const metaTooltip = [
+                `L${node.level}`,
+                node.codhie ? `HIE: ${node.codhie}` : 'HIE: vazio',
+                node.postra ? `Posto: ${node.postra}` : 'Posto: vazio'
+            ].join(' | ');
 
             return `
-                <div ${dragAttributes} onclick="toggleCollapse('${node.codhie}')" title="${node.nome} — ${node.cargo} (L${node.level}${postraTooltip})" class="relative inline-flex flex-col justify-between ${cardBg} border rounded-lg px-2 py-1.5 ${widthClass} min-h-[46px] text-left shadow-sm hover:border-emerald-500 transition-all ${editorCursorClass} group">
+                <div ${dragAttributes} onclick="toggleCollapse('${node.uid}')" title="${node.nome} — ${node.cargo} (${metaTooltip})" class="relative inline-flex flex-col justify-between ${cardBg} border rounded-lg px-2 py-1.5 ${widthClass} min-h-[46px] text-left shadow-sm hover:border-emerald-500 transition-all ${editorCursorClass} group">
                     ${actionButtonsHTML}
                     <div class="flex items-start justify-between gap-1 leading-tight">
                         <div class="flex items-center gap-1 min-w-0 flex-1">
@@ -1344,7 +1459,6 @@
                 </div>`;
         }
 
-        // Ordena caixas dos níveis mais baixos (L4+) na vertical, distribuindo em colunas compactas quando há muitas posições
         function renderLowerLevelsVerticalStack(children, layoutFormat, isEditor = false) {
             const maxCols = 3;
             const numCols = Math.min(maxCols, Math.max(1, Math.ceil(children.length / 2)));
@@ -1355,7 +1469,7 @@
             });
 
             function renderVerticalBranch(node) {
-                const isCollapsed = collapsedNodes.has(node.codhie);
+                const isCollapsed = collapsedNodes.has(node.uid);
                 const hasSub = node.children && node.children.length > 0 && !isCollapsed;
                 let subHTML = '';
                 if (hasSub) {
@@ -1371,7 +1485,6 @@
             `;
         }
 
-        // RENDERIZAÇÃO DAS CAIXAS DO ORGANOGRAMA COM UNIDADE, NÍVEL E CONTROLES DO EDITOR
         function renderPillCard(node, isCompactMode = false, isEditor = false) {
             const styles = getLevelStyles(node.level);
             const showHC = document.getElementById('hcVisibilityFilter').value === 'show';
@@ -1388,7 +1501,7 @@
                 ? (isDarkMode ? 'bg-slate-800/90 border-dashed border-amber-500/70 text-white' : 'bg-amber-50/40 border-dashed border-amber-400 text-slate-800')
                 : (isDarkMode ? 'bg-slate-800 border-slate-700 text-white' : 'bg-white border-slate-200 text-slate-800');
 
-            const isCollapsed = collapsedNodes.has(node.codhie);
+            const isCollapsed = collapsedNodes.has(node.uid);
             const hasChildren = node.children.length > 0 || node.hasOriginalChildren;
 
             let toggleIndicator = '';
@@ -1396,7 +1509,7 @@
                 const iconName = isCollapsed ? 'chevron-right' : 'chevron-down';
                 const labelText = isCollapsed ? `+${node.hcIndirect}` : node.hcDirect;
                 toggleIndicator = `
-                    <div onclick="event.stopPropagation(); toggleCollapse('${node.codhie}')" class="absolute -bottom-2.5 left-1/2 -translate-x-1/2 bg-emerald-600 hover:bg-emerald-500 text-white text-[9px] font-bold px-2 py-0.5 rounded-full shadow cursor-pointer flex items-center gap-1 transition z-10" title="${isCollapsed ? 'Expandir liderados' : 'Colapsar liderados'}">
+                    <div onclick="event.stopPropagation(); toggleCollapse('${node.uid}')" class="absolute -bottom-2.5 left-1/2 -translate-x-1/2 bg-emerald-600 hover:bg-emerald-500 text-white text-[9px] font-bold px-2 py-0.5 rounded-full shadow cursor-pointer flex items-center gap-1 transition z-10" title="${isCollapsed ? 'Expandir liderados' : 'Colapsar liderados'}">
                         <span>${labelText}</span>
                         <i data-lucide="${iconName}" class="w-3 h-3"></i>
                     </div>`;
@@ -1408,28 +1521,29 @@
             const actionButtonsHTML = isEditor ? `
                 <div class="absolute -top-3.5 left-2 flex items-center gap-0.5 bg-slate-900/95 backdrop-blur text-white px-2 py-0.5 rounded-full shadow-lg z-30">
                     <span class="p-0.5 text-slate-400 cursor-grab" title="Arraste esta caixa para reordenar ou trocar de liderança"><i data-lucide="grip-vertical" class="w-3 h-3"></i></span>
-                    <button onclick="event.stopPropagation(); moveNodeOrder('${node.codhie}', -1)" ${!canMovePrev ? 'disabled' : ''} class="p-1 ${canMovePrev ? 'hover:text-amber-400' : 'opacity-30 cursor-not-allowed'} transition" title="Mover para Esquerda / Acima"><i data-lucide="arrow-left" class="w-3 h-3"></i></button>
-                    <button onclick="event.stopPropagation(); moveNodeOrder('${node.codhie}', 1)" ${!canMoveNext ? 'disabled' : ''} class="p-1 ${canMoveNext ? 'hover:text-amber-400' : 'opacity-30 cursor-not-allowed'} transition" title="Mover para Direita / Abaixo"><i data-lucide="arrow-right" class="w-3 h-3"></i></button>
+                    <button onclick="event.stopPropagation(); moveNodeOrder('${node.uid}', -1)" ${!canMovePrev ? 'disabled' : ''} class="p-1 ${canMovePrev ? 'hover:text-amber-400' : 'opacity-30 cursor-not-allowed'} transition" title="Mover para Esquerda / Acima"><i data-lucide="arrow-left" class="w-3 h-3"></i></button>
+                    <button onclick="event.stopPropagation(); moveNodeOrder('${node.uid}', 1)" ${!canMoveNext ? 'disabled' : ''} class="p-1 ${canMoveNext ? 'hover:text-amber-400' : 'opacity-30 cursor-not-allowed'} transition" title="Mover para Direita / Abaixo"><i data-lucide="arrow-right" class="w-3 h-3"></i></button>
                     <span class="w-px h-3 bg-slate-700 mx-0.5"></span>
-                    <button onclick="event.stopPropagation(); openEditModal('${node.codhie}')" class="p-1 hover:text-blue-400 transition" title="Editar Posição"><i data-lucide="edit-2" class="w-3 h-3"></i></button>
-                    <button onclick="event.stopPropagation(); openCreateModal('${node.codhie}')" class="p-1 hover:text-emerald-400 transition" title="Incluir Subordinado"><i data-lucide="plus" class="w-3 h-3"></i></button>
-                    <button onclick="event.stopPropagation(); deleteNode('${node.codhie}')" class="p-1 hover:text-red-400 transition" title="Excluir Posição"><i data-lucide="trash-2" class="w-3 h-3"></i></button>
+                    <button onclick="event.stopPropagation(); openEditModal('${node.uid}')" class="p-1 hover:text-blue-400 transition" title="Editar Posição"><i data-lucide="edit-2" class="w-3 h-3"></i></button>
+                    <button onclick="event.stopPropagation(); openCreateModal('${node.codhie || node.postra || node.uid}')" class="p-1 hover:text-emerald-400 transition" title="Incluir Subordinado"><i data-lucide="plus" class="w-3 h-3"></i></button>
+                    <button onclick="event.stopPropagation(); deleteNode('${node.uid}')" class="p-1 hover:text-red-400 transition" title="Excluir Posição"><i data-lucide="trash-2" class="w-3 h-3"></i></button>
                 </div>` : '';
 
             const dragAttributes = isEditor ? `
                 draggable="true"
-                ondragstart="handleCardDragStart(event, '${node.codhie}')"
+                ondragstart="handleCardDragStart(event, '${node.uid}')"
                 ondragend="handleCardDragEnd(event)"
-                ondragover="handleCardDragOver(event, '${node.codhie}')"
+                ondragover="handleCardDragOver(event, '${node.uid}')"
                 ondragleave="handleCardDragLeave(event)"
-                ondrop="handleCardDrop(event, '${node.codhie}')"
+                ondrop="handleCardDrop(event, '${node.uid}')"
             ` : '';
 
             const editorCursorClass = isEditor ? 'editor-card-draggable' : 'cursor-pointer';
             const cardWidth = isCompactMode ? 'w-64 min-h-[86px]' : 'w-72 min-h-[90px]';
             const cardPaddingLeft = showPhotos ? 'pl-2.5' : 'pl-3.5';
             const contentMarginLeft = showPhotos ? 'ml-3' : 'ml-0';
-            const unidadeText = node.unidade ? `UN: ${node.unidade}` : 'S/U';
+            const unidadeText = `UN: ${node.unidade}`;
+            const codhieTagHTML = node.codhie ? `<span class="bg-slate-200/80 dark:bg-slate-700 text-slate-700 dark:text-slate-200 font-semibold px-1.5 py-0.5 rounded leading-none" title="Código Hierarquia (CODHIE)">HIE: ${node.codhie}</span>` : '';
             const postraTagHTML = node.postra ? `<span class="bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 font-semibold px-1.5 py-0.5 rounded leading-none" title="Código do Posto (POSTRA)">Posto: ${node.postra}</span>` : '';
             const hcHTML = showHC ? `<span>•</span><span class="text-emerald-600 font-bold" title="HC Direto / Indireto">Dir: ${node.hcDirect} | Ind: ${node.hcIndirect}</span>` : '';
             const nivelTagHTML = node.nivel ? `<span class="bg-slate-200/80 dark:bg-slate-700/80 text-slate-600 dark:text-slate-300 font-semibold px-1.5 py-0.5 rounded leading-none" title="Nível CSV">${node.nivel}</span>` : '';
@@ -1449,7 +1563,7 @@
                 `;
 
             return `
-                <div ${dragAttributes} onclick="toggleCollapse('${node.codhie}')" class="relative inline-flex items-center ${cardBg} border rounded-2xl ${cardPaddingLeft} pr-4 py-3 shadow-md ${cardWidth} hover:shadow-xl hover:border-emerald-500 transition-all ${editorCursorClass} group">
+                <div ${dragAttributes} onclick="toggleCollapse('${node.uid}')" class="relative inline-flex items-center ${cardBg} border rounded-2xl ${cardPaddingLeft} pr-4 py-3 shadow-md ${cardWidth} hover:shadow-xl hover:border-emerald-500 transition-all ${editorCursorClass} group">
                     ${actionButtonsHTML}
                     <span class="absolute -top-2 right-4 text-[9px] font-extrabold uppercase px-2 py-0.5 rounded-full ${styles.badge} shadow-sm">
                         L${node.level}
@@ -1461,6 +1575,7 @@
                         <div class="flex items-center gap-1 mt-1.5 text-[9px] text-slate-400 font-mono flex-wrap">
                             <span class="bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-300 font-semibold px-1.5 py-0.5 rounded leading-none" title="Subprocesso">${node.subprocesso}</span>
                             <span class="bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 font-semibold px-1.5 py-0.5 rounded leading-none" title="Unidade">${unidadeText}</span>
+                            ${codhieTagHTML}
                             ${postraTagHTML}
                             ${nivelTagHTML}
                             ${hcHTML}
@@ -1470,7 +1585,6 @@
                 </div>`;
         }
 
-        // CARTÃO DE AGRUPAMENTO POR CARGO PARA COLABORADORES COM NIVEL = OPERACIONAL
         function renderCargoSummaryCard(operacionalNodes) {
             const cargoCounts = {};
             const showHC = document.getElementById('hcVisibilityFilter').value === 'show';
@@ -1531,7 +1645,7 @@
             const styles = getLevelStyles(node.level);
             const showHC = document.getElementById('hcVisibilityFilter').value === 'show';
             const showPhotos = document.getElementById('photoVisibilityFilter').value === 'yes';
-            const isCollapsed = collapsedNodes.has(node.codhie);
+            const isCollapsed = collapsedNodes.has(node.uid);
             const hasTeam = node.hasOriginalChildren || node.hcIndirect > 0;
 
             const hasFoto = node.foto && node.foto.length > 5;
@@ -1568,20 +1682,20 @@
 
             const actionButtonsHTML = isEditor ? `
                 <div class="absolute -top-3.5 left-1/2 -translate-x-1/2 flex items-center gap-0.5 bg-slate-900/95 backdrop-blur text-white px-2 py-0.5 rounded-full shadow-lg z-30">
-                    <button onclick="event.stopPropagation(); moveNodeOrder('${node.codhie}', -1)" ${!canMovePrev ? 'disabled' : ''} class="p-0.5 ${canMovePrev ? 'hover:text-amber-400' : 'opacity-30 cursor-not-allowed'} transition" title="Mover para Esquerda"><i data-lucide="arrow-left" class="w-2.5 h-2.5"></i></button>
-                    <button onclick="event.stopPropagation(); moveNodeOrder('${node.codhie}', 1)" ${!canMoveNext ? 'disabled' : ''} class="p-0.5 ${canMoveNext ? 'hover:text-amber-400' : 'opacity-30 cursor-not-allowed'} transition" title="Mover para Direita"><i data-lucide="arrow-right" class="w-2.5 h-2.5"></i></button>
-                    <button onclick="event.stopPropagation(); openEditModal('${node.codhie}')" class="p-0.5 hover:text-blue-400 transition" title="Editar Posição"><i data-lucide="edit-2" class="w-2.5 h-2.5"></i></button>
-                    <button onclick="event.stopPropagation(); openCreateModal('${node.codhie}')" class="p-0.5 hover:text-emerald-400 transition" title="Incluir Subordinado"><i data-lucide="plus" class="w-2.5 h-2.5"></i></button>
-                    <button onclick="event.stopPropagation(); deleteNode('${node.codhie}')" class="p-0.5 hover:text-red-400 transition" title="Excluir Posição"><i data-lucide="trash-2" class="w-2.5 h-2.5"></i></button>
+                    <button onclick="event.stopPropagation(); moveNodeOrder('${node.uid}', -1)" ${!canMovePrev ? 'disabled' : ''} class="p-0.5 ${canMovePrev ? 'hover:text-amber-400' : 'opacity-30 cursor-not-allowed'} transition" title="Mover para Esquerda"><i data-lucide="arrow-left" class="w-2.5 h-2.5"></i></button>
+                    <button onclick="event.stopPropagation(); moveNodeOrder('${node.uid}', 1)" ${!canMoveNext ? 'disabled' : ''} class="p-0.5 ${canMoveNext ? 'hover:text-amber-400' : 'opacity-30 cursor-not-allowed'} transition" title="Mover para Direita"><i data-lucide="arrow-right" class="w-2.5 h-2.5"></i></button>
+                    <button onclick="event.stopPropagation(); openEditModal('${node.uid}')" class="p-0.5 hover:text-blue-400 transition" title="Editar Posição"><i data-lucide="edit-2" class="w-2.5 h-2.5"></i></button>
+                    <button onclick="event.stopPropagation(); openCreateModal('${node.codhie || node.postra || node.uid}')" class="p-0.5 hover:text-emerald-400 transition" title="Incluir Subordinado"><i data-lucide="plus" class="w-2.5 h-2.5"></i></button>
+                    <button onclick="event.stopPropagation(); deleteNode('${node.uid}')" class="p-0.5 hover:text-red-400 transition" title="Excluir Posição"><i data-lucide="trash-2" class="w-2.5 h-2.5"></i></button>
                 </div>` : '';
 
             const dragAttributes = isEditor ? `
                 draggable="true"
-                ondragstart="handleCardDragStart(event, '${node.codhie}')"
+                ondragstart="handleCardDragStart(event, '${node.uid}')"
                 ondragend="handleCardDragEnd(event)"
-                ondragover="handleCardDragOver(event, '${node.codhie}')"
+                ondragover="handleCardDragOver(event, '${node.uid}')"
                 ondragleave="handleCardDragLeave(event)"
-                ondrop="handleCardDrop(event, '${node.codhie}')"
+                ondrop="handleCardDrop(event, '${node.uid}')"
             ` : '';
 
             const editorCursorClass = isEditor ? 'editor-card-draggable' : 'cursor-pointer';
@@ -1605,7 +1719,7 @@
                 `;
 
             return `
-                <div ${dragAttributes} onclick="toggleCollapse('${node.codhie}')" class="${cardContainerClass}">
+                <div ${dragAttributes} onclick="toggleCollapse('${node.uid}')" class="${cardContainerClass}">
                     ${actionButtonsHTML}
                     <div class="relative mb-1 w-full">
                         ${levelBadgeHTML}
@@ -1629,7 +1743,7 @@
         }
 
         function renderNodeHTML(node, layoutFormat, isEditor = false) {
-            const isCollapsed = collapsedNodes.has(node.codhie);
+            const isCollapsed = collapsedNodes.has(node.uid);
             const isExecutive = layoutFormat === 'executive-grid';
 
             let html = `<li>${renderNodeCardByLayout(node, layoutFormat, isEditor)}`;
@@ -1642,7 +1756,7 @@
                     if (operacionalChildren.length > 0 && nonOperacionalChildren.length === 0) {
                         html += `<ul><li>${renderCargoSummaryCard(operacionalChildren)}</li></ul>`;
                     } else {
-                        const allNonOpAreLeaves = nonOperacionalChildren.every(c => c.children.length === 0 || collapsedNodes.has(c.codhie));
+                        const allNonOpAreLeaves = nonOperacionalChildren.every(c => c.children.length === 0 || collapsedNodes.has(c.uid));
 
                         if (layoutFormat === 'compact' && allNonOpAreLeaves && operacionalChildren.length === 0) {
                             html += `<div class="grid-compact">`;
@@ -1662,10 +1776,9 @@
                         }
                     }
                 } else if (isExecutive && !isEditor && node.children.some(c => c.level >= 4)) {
-                    // Nos níveis mais baixos (L4+), ordena as caixas na vertical dentro do bloco do líder
                     html += `<ul><li>${renderLowerLevelsVerticalStack(node.children, layoutFormat, isEditor)}</li></ul>`;
                 } else {
-                    const allChildrenAreVisualLeaves = node.children.every(c => c.children.length === 0 || collapsedNodes.has(c.codhie));
+                    const allChildrenAreVisualLeaves = node.children.every(c => c.children.length === 0 || collapsedNodes.has(c.uid));
 
                     if (layoutFormat === 'compact' && allChildrenAreVisualLeaves) {
                         html += `<div class="grid-compact">`;
@@ -1823,7 +1936,6 @@
             });
         }
 
-        // Exportação PowerPoint por Renderização de Imagem em Alta Resolução
         async function exportPPT() {
             if (globalData.length === 0 || currentFilteredRoots.length === 0) {
                 alert("Nenhum dado visível para exportar.");
@@ -1871,7 +1983,6 @@
             }
         }
 
-        // ZOOM & PAN COM SUPORTE AO BOTÃO ESQUERDO E DIREITO
         function getActivePanContainer() {
             return activeTab === 'editor' ? panContainerEditor : panContainer;
         }
